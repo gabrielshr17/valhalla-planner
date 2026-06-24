@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Valhalla Planner</title>
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.23.10/babel.min.js"></script>
+  <script>
+    window.addEventListener('error', function(e) {
+      var div = document.createElement('div');
+      div.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#7b1b13;color:#fde;padding:16px 20px;font:13px monospace;z-index:9999;white-space:pre-wrap;';
+      div.textContent = '⚠ JS Error: ' + e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '');
+      document.body.appendChild(div);
+    });
+  </script>
+
+  <style>
+    /* ── Reset & Variables ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-deep:         #0d1117;
+      --bg-card:         #1a1f2e;
+      --bg-surface:      #232840;
+      --bg-hover:        #2d3356;
+      --gold:            #c9a227;
+      --gold-light:      #e8c547;
+      --gold-dim:        #7a6118;
+      --iron:            #6b7280;
+      --text-primary:    #e8dcc8;
+      --text-muted:      #9b8e7a;
+      --border:          #3a3f5c;
+      --priority-high:   #c0392b;
+      --priority-medium: #d68910;
+      --priority-low:    #1e8449;
+      --danger:          #7b1b13;
+      --danger-hover:    #c0392b;
+      --overlay:         rgba(0,0,0,0.78);
+    }
+
+    html, body { height: 100%; background: var(--bg-deep); color: var(--text-primary);
+      font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif; font-size: 14px; line-height: 1.5; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg-card); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--gold-dim); }
+
+    #root { height: 100%; }
+
+    /* ── App Shell ── */
+    .app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+    /* ── Header ── */
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 20px; background: var(--bg-card);
+      border-bottom: 2px solid var(--gold-dim); flex-shrink: 0; gap: 12px; flex-wrap: wrap;
+    }
+    .header-brand { display: flex; flex-direction: column; }
+    .header-title {
+      font-family: Georgia, 'Times New Roman', serif; font-size: 20px;
+      font-weight: 700; color: var(--gold); letter-spacing: 0.1em; text-transform: uppercase;
+    }
+    .header-subtitle { font-size: 10px; color: var(--text-muted); letter-spacing: 0.15em; text-transform: uppercase; }
+    .header-nav { display: flex; align-items: center; gap: 8px; }
+    .month-display {
+      font-family: Georgia, serif; font-size: 17px; color: var(--text-primary);
+      min-width: 175px; text-align: center; font-weight: 600;
+    }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 5px; padding: 6px 13px;
+      border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600;
+      transition: all 0.15s ease; white-space: nowrap; font-family: inherit;
+    }
+    .btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    .btn-gold { background: var(--gold); color: #1a1200; }
+    .btn-gold:hover { background: var(--gold-light); transform: translateY(-1px); }
+    .btn-ghost { background: transparent; color: var(--text-muted); border: 1px solid var(--border); }
+    .btn-ghost:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--iron); }
+    .btn-icon { padding: 5px 11px; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border); font-size: 15px; }
+    .btn-icon:hover { background: var(--bg-hover); border-color: var(--gold-dim); }
+    .btn-danger { background: var(--danger); color: #f5c6c2; border: 1px solid #5a1a13; }
+    .btn-danger:hover { background: var(--danger-hover); }
+    .btn-sm { padding: 3px 9px; font-size: 12px; }
+
+    /* ── Main Content ── */
+    .main-content { display: flex; flex: 1; overflow: hidden; }
+
+    /* ── Saga Panel ── */
+    .saga-panel {
+      width: 270px; flex-shrink: 0; background: var(--bg-card);
+      border-right: 1px solid var(--border); display: flex; flex-direction: column;
+      overflow-y: auto; transition: width 0.2s ease, opacity 0.2s ease;
+    }
+    .saga-panel.collapsed { width: 0; overflow: hidden; opacity: 0; }
+    .saga-header { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .saga-title { font-family: Georgia, serif; font-size: 17px; color: var(--gold); font-weight: 700; letter-spacing: 0.05em; }
+    .saga-date { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .saga-body { padding: 12px 16px; flex: 1; }
+    .saga-empty { color: var(--text-muted); font-style: italic; font-size: 13px; padding: 6px 0; line-height: 1.6; }
+    .saga-section { margin-bottom: 14px; }
+    .saga-section-title {
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.12em; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border);
+    }
+    .saga-section-title.high   { color: var(--priority-high); }
+    .saga-section-title.medium { color: var(--priority-medium); }
+    .saga-section-title.low    { color: var(--priority-low); }
+    .saga-task-item { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; }
+    .saga-task-item input[type="checkbox"] { margin-top: 2px; accent-color: var(--gold); cursor: pointer; flex-shrink: 0; }
+    .saga-task-label { font-size: 13px; line-height: 1.3; }
+    .saga-task-label.done { text-decoration: line-through; color: var(--text-muted); }
+    .saga-footer { padding: 10px 16px; border-top: 1px solid var(--border); }
+    .saga-count { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+    .saga-count strong { color: var(--gold); }
+    .saga-count.all-done { color: var(--priority-low); font-weight: 600; }
+    .notif-btn {
+      display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted);
+      background: none; border: 1px solid var(--border); border-radius: 4px;
+      padding: 5px 10px; cursor: pointer; width: 100%; font-family: inherit;
+    }
+    .notif-btn:hover { border-color: var(--gold-dim); color: var(--text-primary); }
+    .notif-btn.granted { color: var(--priority-low); border-color: var(--priority-low); }
+
+    /* ── Calendar Section ── */
+    .calendar-section { flex: 1; overflow: auto; padding: 14px; }
+
+    /* ── Calendar Grid ── */
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; min-width: 560px; }
+    .weekday-header {
+      text-align: center; font-size: 10px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.12em; color: var(--gold);
+      padding: 7px 4px; background: var(--bg-surface);
+    }
+
+    /* ── Day Cell ── */
+    .day-cell {
+      background: var(--bg-card); border: 1px solid var(--border);
+      min-height: 115px; padding: 6px; cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .day-cell:hover { border-color: var(--gold-dim); background: var(--bg-hover); }
+    .day-cell.is-today { border-color: var(--gold) !important; }
+    .day-cell.outside-month { background: #0f1320; }
+
+    .day-number { font-size: 12px; font-weight: 700; color: var(--text-muted); line-height: 1; margin-bottom: 2px; }
+    .day-number.is-today { color: var(--gold); font-size: 13px; }
+    .day-number.outside { color: #3a3f5c; }
+    .today-badge {
+      display: inline-block; background: var(--gold); color: #1a1200;
+      font-size: 9px; font-weight: 800; border-radius: 2px;
+      padding: 1px 4px; margin-left: 4px; vertical-align: middle; letter-spacing: 0.05em;
+    }
+
+    /* ── Task Chip ── */
+    .task-chip {
+      display: flex; align-items: center; gap: 4px; padding: 2px 5px;
+      border-radius: 3px; background: var(--bg-surface);
+      font-size: 11px; overflow: hidden; white-space: nowrap;
+    }
+    .task-chip.done-chip { opacity: 0.45; }
+    .priority-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+    .chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chip-label.done-text { text-decoration: line-through; }
+    .chip-overflow { font-size: 10px; color: var(--text-muted); padding: 1px 3px; }
+
+    /* ── Modal ── */
+    .modal-overlay {
+      position: fixed; inset: 0; background: var(--overlay);
+      backdrop-filter: blur(3px); z-index: 200;
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px; animation: fadeIn 0.15s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    .modal-box {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-top: 3px solid var(--gold-dim); border-radius: 6px;
+      width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto;
+      animation: slideUp 0.18s ease;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(14px); opacity: 0; }
+      to   { transform: translateY(0);    opacity: 1; }
+    }
+    .modal-box.wide { max-width: 600px; }
+
+    .modal-header {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      padding: 15px 20px; border-bottom: 1px solid var(--border);
+    }
+    .modal-title { font-family: Georgia, serif; font-size: 17px; color: var(--gold); font-weight: 700; }
+    .modal-subtitle { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+    .modal-close {
+      background: none; border: none; cursor: pointer; color: var(--text-muted);
+      font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 3px;
+      transition: color 0.15s, background 0.15s; flex-shrink: 0; margin-left: 8px;
+    }
+    .modal-close:hover { color: var(--text-primary); background: var(--bg-surface); }
+    .modal-body { padding: 18px 20px; }
+    .modal-footer {
+      padding: 12px 20px; border-top: 1px solid var(--border);
+      display: flex; justify-content: flex-end; gap: 8px;
+    }
+    .modal-footer.spread { justify-content: space-between; }
+
+    /* ── Form ── */
+    .form-group { margin-bottom: 15px; }
+    .form-label {
+      display: block; font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin-bottom: 5px;
+    }
+    .form-input, .form-textarea {
+      width: 100%; background: var(--bg-surface); border: 1px solid var(--border);
+      color: var(--text-primary); border-radius: 4px; padding: 8px 11px;
+      font-size: 14px; font-family: inherit; transition: border-color 0.15s; outline: none;
+    }
+    .form-input:focus, .form-textarea:focus { border-color: var(--gold-dim); }
+    .form-textarea { resize: vertical; min-height: 70px; }
+    .form-input[type="date"] { color-scheme: dark; }
+    .form-error { color: var(--priority-high); font-size: 12px; margin-top: 5px; }
+
+    /* Priority radio buttons */
+    .priority-options { display: flex; gap: 8px; }
+    .priority-option { flex: 1; }
+    .priority-option input[type="radio"] { display: none; }
+    .priority-label {
+      display: flex; flex-direction: column; align-items: center; padding: 8px 6px;
+      border: 2px solid var(--border); border-radius: 4px; cursor: pointer;
+      transition: all 0.15s; gap: 4px; font-size: 11px; font-weight: 700;
+      color: var(--text-muted); text-align: center; letter-spacing: 0.04em;
+    }
+    .priority-label:hover { background: var(--bg-hover); }
+    .priority-label .pdot { width: 10px; height: 10px; border-radius: 50%; }
+    .priority-option input:checked + .priority-label { color: var(--text-primary); }
+    .priority-option.p-high   input:checked + .priority-label { border-color: var(--priority-high);   background: rgba(192,57,43,0.15);  color: var(--priority-high); }
+    .priority-option.p-medium input:checked + .priority-label { border-color: var(--priority-medium); background: rgba(214,137,16,0.15); color: var(--priority-medium); }
+    .priority-option.p-low    input:checked + .priority-label { border-color: var(--priority-low);    background: rgba(30,132,73,0.15);  color: var(--priority-low); }
+
+    /* ── Task Item (Day Modal) ── */
+    .task-list { display: flex; flex-direction: column; gap: 8px; }
+    .task-item {
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-left: 3px solid var(--border); border-radius: 4px; padding: 10px 12px;
+    }
+    .task-item.p-high   { border-left-color: var(--priority-high); }
+    .task-item.p-medium { border-left-color: var(--priority-medium); }
+    .task-item.p-low    { border-left-color: var(--priority-low); }
+    .task-item.is-done  { opacity: 0.55; }
+    .task-item-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .task-item-left { display: flex; align-items: flex-start; gap: 8px; flex: 1; }
+    .task-item-cb { margin-top: 2px; accent-color: var(--gold); cursor: pointer; flex-shrink: 0; }
+    .task-item-info { flex: 1; }
+    .task-item-title { font-weight: 600; font-size: 14px; line-height: 1.3; }
+    .task-item-title.done { text-decoration: line-through; color: var(--text-muted); }
+    .task-item-desc { font-size: 12px; color: var(--text-muted); margin-top: 3px; line-height: 1.4; }
+    .priority-badge {
+      display: inline-block; font-size: 9px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.1em; padding: 2px 6px; border-radius: 2px; margin-top: 5px;
+    }
+    .priority-badge.p-high   { background: rgba(192,57,43,0.2);  color: var(--priority-high); }
+    .priority-badge.p-medium { background: rgba(214,137,16,0.2); color: var(--priority-medium); }
+    .priority-badge.p-low    { background: rgba(30,132,73,0.2);  color: var(--priority-low); }
+    .task-item-actions { display: flex; gap: 4px; flex-shrink: 0; }
+
+    .empty-state { text-align: center; padding: 28px 0; color: var(--text-muted); }
+    .empty-icon  { font-size: 36px; margin-bottom: 10px; }
+
+    .rune-divider { text-align: center; color: var(--gold-dim); font-size: 14px; letter-spacing: 0.4em; margin: 2px 0 14px; }
+
+    /* ── Responsive ── */
+    @media (max-width: 700px) {
+      .saga-panel { width: 100%; max-height: 190px; border-right: none; border-bottom: 1px solid var(--border); }
+      .saga-panel.collapsed { max-height: 0; width: 100%; }
+      .main-content { flex-direction: column; }
+      .month-display { min-width: 130px; font-size: 14px; }
+      .day-cell { min-height: 75px; }
+      .header-subtitle { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel" data-presets="react">
+    /* ═══════════════════════════════════════════
+       VALHALLA PLANNER
+       React 18 + JSX (Babel CDN — no TypeScript)
+       Single file — no backend — localStorage
+    ═══════════════════════════════════════════ */
+
+    const { useState, useEffect, useCallback, useMemo } = React;
+
+    // ── Constants ─────────────────────────────────
+    const PRIORITY_COLOR = {
+      High:   'var(--priority-high)',
+      Medium: 'var(--priority-medium)',
+      Low:    'var(--priority-low)',
+    };
+
+    const PRIORITY_LABEL = {
+      High: 'Berserker', Medium: 'Shieldwall', Low: 'Scout',
+    };
+
+    const PRIORITY_CSS = {
+      High: 'p-high', Medium: 'p-medium', Low: 'p-low',
+    };
+
+    const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+    // ── Utils ─────────────────────────────────────
+    const genId = () =>
+      (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : Date.now().toString(36) + Math.random().toString(36).slice(2);
+
+    const todayISO = () => {
+      const d = new Date();
+      const m   = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${d.getFullYear()}-${m}-${day}`;
+    };
+
+    const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
+
+    // 0 = Monday … 6 = Sunday (European week start)
+    const firstWeekday = (y, m) => (new Date(y, m, 1).getDay() + 6) % 7;
+
+    const fmtMonthYear = (y, m) =>
+      new Date(y, m, 1).toLocaleString('default', { month: 'long', year: 'numeric' });
+
+    const fmtFull = (iso) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString('default', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+      });
+    };
+
+    const tasksOn = (tasks, date) => tasks.filter(t => t.date === date);
+
+    // ── localStorage ──────────────────────────────
+    const LS_KEY = 'valhalla-v1';
+    const loadTasks = () => {
+      try { const r = localStorage.getItem(LS_KEY); return r ? JSON.parse(r) : []; }
+      catch (e) { return []; }
+    };
+    const saveTasks = (ts) => {
+      try { localStorage.setItem(LS_KEY, JSON.stringify(ts)); } catch (e) {}
+    };
+
+    // ══════════════════════════════════════════════
+    //  COMPONENTS
+    // ══════════════════════════════════════════════
+
+    // ── TaskChip ──────────────────────────────────
+    function TaskChip({ task }) {
+      return (
+        <div className={`task-chip${task.completed ? ' done-chip' : ''}`}>
+          <span className="priority-dot" style={{ background: PRIORITY_COLOR[task.priority] }} />
+          <span className={`chip-label${task.completed ? ' done-text' : ''}`}>{task.title}</span>
+        </div>
+      );
+    }
+
+    // ── DayCell ───────────────────────────────────
+    function DayCell({ dateStr, dayNum, isCurrent, isToday, tasks, onClick }) {
+      const visible  = tasks.slice(0, 3);
+      const overflow = tasks.length - visible.length;
+
+      return (
+        <div
+          className={[
+            'day-cell',
+            !isCurrent ? 'outside-month' : '',
+            isToday    ? 'is-today'      : '',
+          ].filter(Boolean).join(' ')}
+          onClick={() => onClick(dateStr)}
+        >
+          <div className={['day-number', isToday ? 'is-today' : '', !isCurrent ? 'outside' : ''].filter(Boolean).join(' ')}>
+            {dayNum}
+            {isToday && <span className="today-badge">TODAY</span>}
+          </div>
+          {visible.map(t => <TaskChip key={t.id} task={t} />)}
+          {overflow > 0 && <div className="chip-overflow">+{overflow} more</div>}
+        </div>
+      );
+    }
+
+    // ── CalendarGrid ──────────────────────────────
+    function CalendarGrid({ year, month, tasks, today, onDayClick }) {
+      const fw   = firstWeekday(year, month);
+      const dim  = daysInMonth(year, month);
+      const pm   = month === 0  ? 11 : month - 1;
+      const py   = month === 0  ? year - 1 : year;
+      const dipm = daysInMonth(py, pm);
+      const nm   = month === 11 ? 0  : month + 1;
+      const ny   = month === 11 ? year + 1 : year;
+
+      const slots = useMemo(() => {
+        const s   = [];
+        const pad = (n) => String(n).padStart(2, '0');
+
+        for (let i = 0; i < fw; i++) {
+          const d = dipm - fw + i + 1;
+          s.push({ dateStr: `${py}-${pad(pm + 1)}-${pad(d)}`, dayNum: d, isCurrent: false });
+        }
+        for (let d = 1; d <= dim; d++) {
+          s.push({ dateStr: `${year}-${pad(month + 1)}-${pad(d)}`, dayNum: d, isCurrent: true });
+        }
+        let nd = 1;
+        while (s.length < 42) {
+          s.push({ dateStr: `${ny}-${pad(nm + 1)}-${pad(nd)}`, dayNum: nd, isCurrent: false });
+          nd++;
+        }
+        return s;
+      }, [year, month]);
+
+      return (
+        <div className="calendar-grid">
+          {WEEKDAYS.map(d => <div key={d} className="weekday-header">{d}</div>)}
+          {slots.map(({ dateStr, dayNum, isCurrent }) => (
+            <DayCell
+              key={dateStr} dateStr={dateStr} dayNum={dayNum}
+              isCurrent={isCurrent} isToday={dateStr === today}
+              tasks={tasksOn(tasks, dateStr)} onClick={onDayClick}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    // ── TaskModal ─────────────────────────────────
+    function TaskModal({ mode, defaultDate, task, onSave, onCancel }) {
+      const [title,    setTitle]    = useState(task ? task.title       : '');
+      const [desc,     setDesc]     = useState(task ? task.description : '');
+      const [date,     setDate]     = useState(task ? task.date        : (defaultDate || todayISO()));
+      const [priority, setPriority] = useState(task ? task.priority    : 'Medium');
+      const [error,    setError]    = useState('');
+
+      const submit = (e) => {
+        e.preventDefault();
+        if (!title.trim()) { setError('A raid must have a name, warrior.'); return; }
+        if (!date)         { setError('Set the date of battle.'); return; }
+        onSave({ title: title.trim(), description: desc.trim(), date, priority });
+      };
+
+      return (
+        <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) onCancel(); }}>
+          <div className="modal-box">
+            <div className="modal-header">
+              <div className="modal-title">
+                {mode === 'create' ? '⚔ Chronicle a Raid' : '✏ Edit Chronicle'}
+              </div>
+              <button className="modal-close" onClick={onCancel}>✕</button>
+            </div>
+
+            <form onSubmit={submit}>
+              <div className="modal-body">
+                <div className="rune-divider">᛫ ᛫ ᛫</div>
+
+                <div className="form-group">
+                  <label className="form-label">Raid Name *</label>
+                  <input className="form-input" type="text" value={title}
+                    onChange={e => setTitle(e.target.value)}
+                    placeholder="Name this endeavour…" autoFocus />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Chronicle (description)</label>
+                  <textarea className="form-textarea" value={desc}
+                    onChange={e => setDesc(e.target.value)}
+                    placeholder="Describe the raid in the sagas…" rows={3} />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Date of Battle *</label>
+                  <input className="form-input" type="date" value={date}
+                    onChange={e => setDate(e.target.value)} />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Warrior Class (Priority)</label>
+                  <div className="priority-options">
+                    {['High', 'Medium', 'Low'].map(p => (
+                      <div key={p} className={`priority-option p-${p.toLowerCase()}`}>
+                        <input type="radio" id={`prio-${p}`} name="priority"
+                          checked={priority === p} onChange={() => setPriority(p)} />
+                        <label htmlFor={`prio-${p}`} className="priority-label">
+                          <span className="pdot" style={{ background: PRIORITY_COLOR[p] }} />
+                          {PRIORITY_LABEL[p]}
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {error && <div className="form-error">⚠ {error}</div>}
+              </div>
+
+              <div className="modal-footer">
+                <button type="button" className="btn btn-ghost" onClick={onCancel}>Retreat</button>
+                <button type="submit" className="btn btn-gold">
+                  {mode === 'create' ? 'Forge the Chronicle' : 'Update Chronicle'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    // ── DaySummaryModal ───────────────────────────
+    function DaySummaryModal({ date, tasks, onClose, onAdd, onEdit, onDelete, onToggle }) {
+      const pending = tasks.filter(t => !t.completed).length;
+
+      const handleDelete = (t) => {
+        if (window.confirm(`Send "${t.title}" to Valhalla?\nThis cannot be undone.`)) onDelete(t.id);
+      };
+
+      return (
+        <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+          <div className="modal-box wide">
+            <div className="modal-header">
+              <div>
+                <div className="modal-title">⚔ Day's Raids</div>
+                <div className="modal-subtitle">{fmtFull(date)}</div>
+              </div>
+              <button className="modal-close" onClick={onClose}>✕</button>
+            </div>
+
+            <div className="modal-body">
+              <div className="rune-divider">᛫ ᛫ ᛫</div>
+
+              {tasks.length === 0 ? (
+                <div className="empty-state">
+                  <div className="empty-icon">🪓</div>
+                  <div>No raids today. The longships rest.</div>
+                </div>
+              ) : (
+                <>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '12px' }}>
+                    <strong style={{ color: 'var(--gold)' }}>{pending}</strong> unfinished · {tasks.length - pending} Battles Won
+                  </div>
+                  <div className="task-list">
+                    {tasks.map(t => (
+                      <div key={t.id} className={`task-item ${PRIORITY_CSS[t.priority]}${t.completed ? ' is-done' : ''}`}>
+                        <div className="task-item-row">
+                          <div className="task-item-left">
+                            <input type="checkbox" className="task-item-cb"
+                              checked={t.completed} onChange={() => onToggle(t.id)} />
+                            <div className="task-item-info">
+                              <div className={`task-item-title${t.completed ? ' done' : ''}`}>{t.title}</div>
+                              {t.description && <div className="task-item-desc">{t.description}</div>}
+                              <span className={`priority-badge ${PRIORITY_CSS[t.priority]}`}>
+                                {PRIORITY_LABEL[t.priority]}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="task-item-actions">
+                            <button className="btn btn-ghost btn-sm" onClick={() => onEdit(t)} title="Edit">✏</button>
+                            <button className="btn btn-danger btn-sm" onClick={() => handleDelete(t)} title="To Valhalla">⚔</button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="modal-footer spread">
+              <button className="btn btn-ghost" onClick={onClose}>Close</button>
+              <button className="btn btn-gold" onClick={() => onAdd(date)}>⚔ New Raid on This Day</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ── SagaPanel ─────────────────────────────────
+    function SagaPanel({ tasks, today, notifGranted, collapsed, onRequestNotif, onToggle }) {
+      const todayTasks = tasksOn(tasks, today);
+      const pending    = todayTasks.filter(t => !t.completed).length;
+      const high       = todayTasks.filter(t => t.priority === 'High');
+      const medium     = todayTasks.filter(t => t.priority === 'Medium');
+      const low        = todayTasks.filter(t => t.priority === 'Low');
+      const fullDate   = new Date().toLocaleDateString('default', { weekday: 'long', month: 'long', day: 'numeric' });
+
+      const SagaSection = ({ label, cls, items }) => (
+        items.length === 0 ? null : (
+          <div className="saga-section">
+            <div className={`saga-section-title ${cls}`}>{label}</div>
+            {items.map(t => (
+              <div key={t.id} className="saga-task-item">
+                <input type="checkbox" checked={t.completed} onChange={() => onToggle(t.id)} />
+                <span className={`saga-task-label${t.completed ? ' done' : ''}`}>{t.title}</span>
+              </div>
+            ))}
+          </div>
+        )
+      );
+
+      return (
+        <aside className={`saga-panel${collapsed ? ' collapsed' : ''}`}>
+          <div className="saga-header">
+            <div className="saga-title">📖 The Saga</div>
+            <div className="saga-date">{fullDate}</div>
+          </div>
+          <div className="saga-body">
+            {todayTasks.length === 0
+              ? <div className="saga-empty">The ravens bring no news of raids today.</div>
+              : <>
+                  <SagaSection label="⚔ Berserker"  cls="high"   items={high}   />
+                  <SagaSection label="🛡 Shieldwall" cls="medium" items={medium} />
+                  <SagaSection label="🏹 Scout"      cls="low"    items={low}    />
+                </>
+            }
+          </div>
+          <div className="saga-footer">
+            {todayTasks.length > 0 && (
+              <div className={`saga-count${pending === 0 ? ' all-done' : ''}`}>
+                {pending === 0
+                  ? '⚔ All raids complete! Skál!'
+                  : <><strong>{pending}</strong> unfinished raid{pending !== 1 ? 's' : ''}</>}
+              </div>
+            )}
+            <button className={`notif-btn${notifGranted ? ' granted' : ''}`} onClick={onRequestNotif}>
+              {notifGranted ? '🔔 Battle alerts active' : '🔕 Enable battle alerts'}
+            </button>
+          </div>
+        </aside>
+      );
+    }
+
+    // ── Header ────────────────────────────────────
+    function Header({ year, month, sagaCollapsed, onPrev, onNext, onToday, onNewRaid, onToggleSaga }) {
+      return (
+        <header className="header">
+          <div className="header-brand">
+            <div className="header-title">⚔ Valhalla Planner</div>
+            <div className="header-subtitle">Forge your saga · Conquer your days</div>
+          </div>
+          <nav className="header-nav">
+            <button className="btn btn-icon" onClick={onPrev} title="Previous month">‹</button>
+            <div className="month-display">{fmtMonthYear(year, month)}</div>
+            <button className="btn btn-icon" onClick={onNext} title="Next month">›</button>
+          </nav>
+          <div className="header-actions">
+            <button className="btn btn-ghost" onClick={onToday}>⚓ Midgard</button>
+            <button className="btn btn-ghost" onClick={onToggleSaga}>
+              {sagaCollapsed ? '📖' : '📕'} Saga
+            </button>
+            <button className="btn btn-gold" onClick={onNewRaid}>⚔ New Raid</button>
+          </div>
+        </header>
+      );
+    }
+
+    // ── App ───────────────────────────────────────
+    function App() {
+      const TODAY = todayISO();
+      const now   = new Date();
+
+      const [tasks,         setTasks]         = useState(loadTasks);
+      const [year,          setYear]           = useState(now.getFullYear());
+      const [month,         setMonth]          = useState(now.getMonth());
+      const [dayDate,       setDayDate]        = useState(null);
+      const [taskModal,     setTaskModal]      = useState(null);
+      const [sagaCollapsed, setSagaCollapsed]  = useState(false);
+      const [notifGranted,  setNotifGranted]   = useState(false);
+
+      // Persist on change
+      useEffect(() => { saveTasks(tasks); }, [tasks]);
+
+      // Request notifications on mount
+      useEffect(() => {
+        if (!('Notification' in window)) return;
+        const fire = () => {
+          const count = tasksOn(tasks, TODAY).filter(t => !t.completed).length;
+          if (count > 0) {
+            try { new Notification('⚔ Valhalla Planner', {
+              body: `${count} raid${count !== 1 ? 's' : ''} await you today, warrior.`,
+            }); } catch (e) {}
+          }
+        };
+        if (Notification.permission === 'granted') {
+          setNotifGranted(true); fire();
+        } else if (Notification.permission !== 'denied') {
+          Notification.requestPermission()
+            .then(p => { if (p === 'granted') { setNotifGranted(true); fire(); } })
+            .catch(() => {});
+        }
+      }, []);
+
+      // ── Handlers ────────────────────────────────
+      const addTask = useCallback((data) => {
+        setTasks(prev => [...prev, { ...data, id: genId(), completed: false }]);
+      }, []);
+
+      const updateTask = useCallback((updated) => {
+        setTasks(prev => prev.map(t => t.id === updated.id ? updated : t));
+      }, []);
+
+      const deleteTask = useCallback((id) => {
+        setTasks(prev => prev.filter(t => t.id !== id));
+      }, []);
+
+      const toggleTask = useCallback((id) => {
+        setTasks(prev => prev.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+      }, []);
+
+      const navigate = useCallback((dir) => {
+        setMonth(m => {
+          const nm = m + dir;
+          if (nm < 0)  { setYear(y => y - 1); return 11; }
+          if (nm > 11) { setYear(y => y + 1); return 0;  }
+          return nm;
+        });
+      }, []);
+
+      const goToday = useCallback(() => {
+        const n = new Date();
+        setYear(n.getFullYear()); setMonth(n.getMonth());
+        setSagaCollapsed(false);
+      }, []);
+
+      const requestNotif = useCallback(() => {
+        if (!('Notification' in window)) return;
+        Notification.requestPermission()
+          .then(p => setNotifGranted(p === 'granted'))
+          .catch(() => {});
+      }, []);
+
+      const openDay    = useCallback((d) => { setDayDate(d); setTaskModal(null); }, []);
+      const closeDayM  = useCallback(() => setDayDate(null), []);
+      const closeTaskM = useCallback(() => setTaskModal(null), []);
+
+      const openCreate = useCallback((date) => {
+        setDayDate(null);
+        setTaskModal({ mode: 'create', date: date || TODAY });
+      }, [TODAY]);
+
+      const openEdit = useCallback((t) => {
+        setDayDate(null);
+        setTaskModal({ mode: 'edit', task: t });
+      }, []);
+
+      const handleSave = useCallback((data) => {
+        if (taskModal && taskModal.mode === 'edit' && taskModal.task) {
+          updateTask({ ...taskModal.task, ...data });
+        } else {
+          addTask(data);
+        }
+        closeTaskM();
+      }, [taskModal, addTask, updateTask, closeTaskM]);
+
+      return (
+        <div className="app">
+          <Header
+            year={year} month={month} sagaCollapsed={sagaCollapsed}
+            onPrev={() => navigate(-1)} onNext={() => navigate(1)}
+            onToday={goToday} onNewRaid={() => openCreate()}
+            onToggleSaga={() => setSagaCollapsed(c => !c)}
+          />
+
+          <div className="main-content">
+            <SagaPanel
+              tasks={tasks} today={TODAY} notifGranted={notifGranted}
+              collapsed={sagaCollapsed} onRequestNotif={requestNotif}
+              onToggle={toggleTask}
+            />
+            <main className="calendar-section">
+              <CalendarGrid
+                year={year} month={month} tasks={tasks}
+                today={TODAY} onDayClick={openDay}
+              />
+            </main>
+          </div>
+
+          {dayDate && (
+            <DaySummaryModal
+              date={dayDate} tasks={tasksOn(tasks, dayDate)}
+              onClose={closeDayM} onAdd={openCreate}
+              onEdit={openEdit} onDelete={deleteTask} onToggle={toggleTask}
+            />
+          )}
+
+          {taskModal && (
+            <TaskModal
+              mode={taskModal.mode} defaultDate={taskModal.date} task={taskModal.task}
+              onSave={handleSave} onCancel={closeTaskM}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // ── Mount ─────────────────────────────────────
+    try {
+      ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    } catch (e) {
+      document.getElementById('root').innerHTML =
+        '<pre style="color:#f99;padding:20px;font-size:13px;">Mount error: ' + e.message + '\n' + (e.stack || '') + '</pre>';
+    }
+  </script>
+</body>
+</html>
